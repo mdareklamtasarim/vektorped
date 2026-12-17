@@ -1,0 +1,40 @@
+name: CorelPad Windows testi
+on:
+  push:
+    branches: [corelpad]
+    paths: ['CorelPad/**', '.github/workflows/corelpad.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dosya olusturma ve koruma testi
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'CorelPad test'
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item CorelPad/*.cmd $dir
+          Set-Location $dir
+          # Test the batch control flow without opening a GUI on CI.
+          foreach ($f in 'Baslat.cmd','Kurulum.cmd') {
+            $src = Get-Content $f -Raw
+            $src.Replace('notepad.exe ', 'type ') | Set-Content $f -Encoding ascii
+          }
+          cmd /c Baslat.cmd
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path Deneme.txt)) { throw 'Create failed' }
+          Set-Content Deneme.txt 'MDA-2026'
+          cmd /c Baslat.cmd
+          if ((Get-Content Deneme.txt) -ne 'MDA-2026') { throw 'Overwrite' }
+          cmd /c Kurulum.cmd
+          if ($LASTEXITCODE -ne 2 -or !(Test-Path KurulumSonucu.txt)) { throw 'Missing installer check' }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CorelPad-Test
+          path: |
+            CorelPad/Baslat.cmd
+            CorelPad/Kurulum.cmd
+            CorelPad/README.md
